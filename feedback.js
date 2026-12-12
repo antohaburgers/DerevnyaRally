@@ -16,7 +16,17 @@ export class VehicleFeedback{
  spawn(w,emission,body){let particle;for(let i=0;i<this.particles.length;i++){const index=(this.cursor+i)%this.particles.length;if(!this.particles[index].active){particle=this.particles[index];this.cursor=(index+1)%this.particles.length;break;}}if(!particle)return false;
  const {type,energy,slip}=emission,point=w.point||w.position,r=this.random(),side=(this.random()-.5)*2,forward=body.point([0,body.c?.centerOfMass?.[1]||0,1]).map((x,i)=>x-body.p[i]),velocity=body.v,wet=type!=='dust';particle.active=true;particle.type=type;particle.age=0;particle.life=wet?.45+r*.45:1.2+r*.78;particle.size=type==='dust'?.42+r*.60:type==='waterSplash'?.09+r*.13:.08+r*.11;
  if(this.intensity>1){const spray=clamp(slip/1.1,0,1);particle.size*=type==='dust'?1.12:type==='mudSplash'?1.3+.38*spray:1.15+.25*spray;}particle.p=[point[0],point[1]+.08,point[2]];const backward=wet?Math.min(type==='waterSplash'?18:13,energy*(type==='waterSplash'?.7:.5)+slip*2):1.0;
- particle.v=[velocity[0]*.22-forward[0]*backward+forward[2]*side*(wet?2.5:.8),wet?(1.4+r*2.3+Math.min(2.5,energy*.065))*(this.intensity>1?1+Math.min(.55,slip*.3):1):.6+r*.6,velocity[2]*.22-forward[2]*backward-forward[0]*side*(wet?2.5:.8)];particle.color=type==='dust'?[.64,.55,.40]:type==='waterSplash'?[.65,.82,.82]:[.28,.21,.13];this.emissionCounts[type]++;return true;
+ // The tyre ejects material against its rotation, including in reverse.
+ const direction=Math.sign(w.omega||velocity[0]*forward[0]+velocity[2]*forward[2])||1;
+ const outward=wet?Math.sign(w.x||0)*(.52+slip*.45):0;
+ const lateral=side*(wet?2.1:.8)+outward;
+ const lift=wet?(1.05+r*2.35+Math.min(2,energy*.054))*(1+Math.min(.5,slip*.28)):.5+r*.6;
+ particle.v[0]=velocity[0]*.22-forward[0]*backward*direction+forward[2]*lateral;
+ particle.v[1]=lift;
+ particle.v[2]=velocity[2]*.22-forward[2]*backward*direction-forward[0]*lateral;
+ const shade=.74+r*.45;
+ particle.color=type==='dust'?[.68,.56,.41]:type==='waterSplash'?[.68,.79,.78]:[.30*shade,.205*shade,.122*shade];
+ this.emissionCounts[type]++;return true;
  }
  update(dt,body){dt=Math.min(dt,.05);for(const p of this.particles){if(!p.active)continue;p.age+=dt;if(p.age>=p.life){p.active=false;continue;}p.v[1]-=(p.type==='dust'||p.type==='smoke'?-.35:p.type==='feather'?1.5:9.81)*dt;const damping=Math.exp(-(p.type==='dust'||p.type==='smoke'?1.3:.35)*dt);for(let i=0;i<3;i++){p.v[i]*=damping;p.p[i]+=p.v[i]*dt;}if(p.type==='dust'||p.type==='smoke')p.size+=dt*.32;}
  this.emitters=[];let spawned=0;this.wheelData=body.wheels.map(w=>({id:w.id,position:(w.point||w.position).slice(),surfaceType:w.surfaceType,wheelSlip:w.wheelSlip??w.slipRatio,wheelRPM:w.rpm,contactForce:w.load}));
